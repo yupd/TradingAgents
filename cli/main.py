@@ -8,7 +8,7 @@ from rich.markup import escape
 from cli.display import console
 from cli.models import AnalystType, AssetType
 from cli.prompts import filter_analysts_for_asset_type, parse_analysts
-from cli.run import MarketDataUnavailable, run_analysis, run_brief, run_deep, run_market
+from cli.run import MarketDataUnavailable, run_analysis, run_brief, run_deep, run_market, run_screen
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.llm_clients.openai_client import SIGNED_IN_PROVIDERS
 
@@ -137,6 +137,28 @@ def market(
         console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(code=2) from None
     console.print(f"[green]Market report written:[/green] {path}")
+
+
+@app.command()
+def screen(
+    rotation: bool = typer.Option(False, "--rotation", help="Industry momentum ranking plus constituent confirmation"),
+    top: int = typer.Option(10, "--top", help="Number of top industries to show"),
+    confirm: int = typer.Option(5, "--confirm", help="Number of top industries to confirm with constituents"),
+    stocks: int = typer.Option(5, "--stocks", help="Number of stocks to show per confirmed industry"),
+):
+    """Write the deterministic A-share sector-rotation report."""
+    if not rotation:
+        console.print("[red]Only --rotation is supported.[/red]")
+        raise typer.Exit(code=2)
+    if top <= 0 or confirm < 0 or confirm > top or stocks <= 0:
+        console.print("[red]Invalid arguments: require --top > 0, 0 <= --confirm <= --top, --stocks > 0.[/red]")
+        raise typer.Exit(code=2)
+    try:
+        path = run_screen(top=top, confirm=confirm, stocks=stocks)
+    except MarketDataUnavailable as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(code=1) from None
+    console.print(f"[green]Rotation report written:[/green] {path}")
 
 
 # The plans `login` and `logout` take: the providers signed in to, not keyed.

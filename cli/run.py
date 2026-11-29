@@ -586,6 +586,100 @@ def run_market(date: str | None = None, fundamentals: bool = False) -> Path:
     return path
 
 
+def run_screen(top: int = 10, confirm: int = 5, stocks: int = 5) -> Path:
+    """Rank Shenwan industries by momentum and confirm the leaders' constituents."""
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime
+
+    from screen.fetch import (
+        fetch_constituent_map,
+        fetch_constituent_quotes,
+        fetch_histories,
+        fetch_industry_meta,
+    )
+    from screen.render import render_screen
+    from screen.rules import (
+        IndustryConfirmation,
+        ScreenReport,
+        compute_metric,
+        industry_breadth,
+        rank_constituents,
+        rank_industries,
+        resolve_trade_date,
+    )
+
+    metas = fetch_industry_meta()
+    if not metas:
+        raise MarketDataUnavailable("申万一级行业分类不可用，未生成报告")
+    names = {meta.code: meta.name for meta in metas}
+    executor = ThreadPoolExecutor(max_workers=4)
+    quotes = {}
+    try:
+        histories = fetch_histories([meta.code for meta in metas], executor=executor)
+        if not histories:
+            raise MarketDataUnavailable("没有可用的申万行业历史数据，未生成报告")
+        for code, series in histories.items():
+            series.name = names.get(code, series.name)
+        trade_date = resolve_trade_date(histories.values())
+        if trade_date is None:
+            raise MarketDataUnavailable("行业历史没有有效日期，未生成报告")
+        metrics = [compute_metric(series, trade_date) for series in histories.values()]
+        ranking = rank_industries(metrics, top_n=top, bottom_n=5)
+        if not ranking.ranked:
+            raise MarketDataUnavailable("没有行业满足 61 根日线的排名条件，未生成报告")
+
+        gaps = []
+        for code, name in names.items():
+            if code not in histories:
+                gaps.append(f"industry: {name}（{code}）历史不可用")
+        for series in histories.values():
+            if series.as_of and series.as_of < trade_date:
+                gaps.append(f"industry: {series.name}（{series.code}）数据滞后至 {series.as_of}")
+        if ranking.dropped:
+            gaps.append(f"industry: {ranking.dropped} 个行业历史不足，未参与排名")
+
+        confirmations = []
+        leaders = ranking.top[:confirm]
+        if leaders:
+            constituents = fetch_constituent_map([metric.code for metric in leaders],
+                                                 executor=executor)
+            codes = [item.code for items in constituents.values() for item in items]
+            quotes = fetch_constituent_quotes(codes)
+            if not quotes:
+                gaps.append("quotes: 成分股批量行情不可用，跳过成分股确认")
+            else:
+                for metric in leaders:
+                    items = constituents.get(metric.code)
+                    if not items:
+                        gaps.append(f"constituents: {metric.name}（{metric.code}）成分股不可用")
+                        continue
+                    up_ratio, strong_ratio, eligible = industry_breadth(items, quotes)
+                    chosen, ranked = rank_constituents(eligible, top=stocks)
+                    if not ranked:
+                        gaps.append(f"constituents: {metric.name} 有效样本不足 3 只，未排序")
+                    confirmations.append(IndustryConfirmation(
+                        code=metric.code, name=metric.name, up_ratio=up_ratio,
+                        strong_ratio=strong_ratio, stocks=chosen, ranked=ranked,
+                        sample=len(eligible),
+                    ))
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    report = ScreenReport(
+        trade_date=trade_date,
+        generated_at=datetime.now().strftime("%Y-%m-%d %H:%M"),
+        industry_count=len(ranking.ranked),
+        ranking=ranking,
+        confirmations=confirmations,
+        gaps=gaps,
+        sources=["申万宏源"] + (["东方财富"] if quotes else []),
+    )
+    path = Path("reports") / "screen" / f"{trade_date}-rotation.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_screen(report), encoding="utf-8")
+    return path
+
+
 def run_deep(code: str, date: str | None = None, selected_analysts: list[str] | None = None,
              debate: int | None = None, resume: bool = False) -> int:
     """Run the full graph for one instrument and write its report tree."""
