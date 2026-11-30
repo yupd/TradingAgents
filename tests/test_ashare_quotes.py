@@ -141,6 +141,61 @@ def test_kline_patterns_clamps_non_positive_window(monkeypatch):
     assert "窗口：60 根" in text
 
 
+DOJI_BARS = pd.DataFrame({"date": ["2026-11-20"], "open": [10.0],
+                          "high": [10.5], "low": [9.5], "close": [10.01],
+                          "volume": [1000]})
+
+
+def test_pattern_report_has_detail_summary_and_footer(monkeypatch):
+    monkeypatch.setattr(q, "_mootdx_bars", lambda *a: DOJI_BARS)
+    text = q.get_pattern_report("600519", "2026-11-21")
+    assert "| 日期 | 形态 |" in text
+    assert "## 形态倾向" in text
+    assert "中性 1（十字星×1）" in text
+    assert "多空均衡" in text
+    assert "Source: mootdx | As of: 2026-11-20 | 窗口：1 根" in text
+
+
+def test_pattern_report_all_sources_fail(monkeypatch):
+    for name in ("_mootdx_bars", "_em_bars", "_tencent_bars", "_sina_bars"):
+        monkeypatch.setattr(q, name, lambda *a: (_ for _ in ()).throw(RuntimeError("down")))
+    assert q.get_pattern_report("600519", "2026-11-21").startswith("DATA_UNAVAILABLE")
+
+
+def test_pattern_report_historical_never_reads_live(monkeypatch):
+    monkeypatch.setattr(
+        q, "get_snapshot", lambda *a: (_ for _ in ()).throw(AssertionError("live used")))
+    monkeypatch.setattr(q, "_mootdx_bars", lambda *a: DOJI_BARS)
+    text = q.get_pattern_report("600519", "2026-11-21")
+    assert "Source: mootdx" in text
+
+
+def test_pattern_report_fetches_bars_once(monkeypatch):
+    calls = {"n": 0}
+
+    def bars(*args):
+        calls["n"] += 1
+        return DOJI_BARS
+
+    monkeypatch.setattr(q, "_mootdx_bars", bars)
+    q.get_pattern_report("600519", "2026-11-21")
+    assert calls["n"] == 1
+
+
+def test_pattern_report_is_identical_on_repeat(monkeypatch):
+    monkeypatch.setattr(q, "_mootdx_bars", lambda *a: DOJI_BARS)
+    first = q.get_pattern_report("600519", "2026-11-21")
+    second = q.get_pattern_report("600519", "2026-11-21")
+    assert first == second
+
+
+def test_kline_patterns_tool_output_has_no_bias_summary(monkeypatch):
+    monkeypatch.setattr(q, "_mootdx_bars", lambda *a: DOJI_BARS)
+    text = q.get_kline_patterns("600519", "2026-11-21")
+    assert "## 形态倾向" not in text
+    assert "十字星" in text
+
+
 PROMPT_INDICATORS = ("close_50_sma", "close_200_sma", "close_10_ema", "macd",
                      "macds", "macdh", "rsi", "boll", "boll_ub", "boll_lb",
                      "atr", "vwma")

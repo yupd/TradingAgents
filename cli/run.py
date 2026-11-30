@@ -494,6 +494,27 @@ def run_brief(trade_date: str | None = None, watchlist: str = "watchlist.yaml"):
     return render_brief(day, entries, Path("reports") / "brief")
 
 
+def run_pattern(code: str, trade_date: str | None = None,
+                window: int = 60) -> Path:
+    """Write one A-share's K-line pattern trend report."""
+    from datetime import date
+
+    from tradingagents.dataflows.symbols import safe_ticker_component
+    from tradingagents.dataflows.vendors.a_share.quotes import get_pattern_report
+    from tradingagents.dataflows.vendors.a_share.symbols import parse_ashare
+
+    sym = parse_ashare(code)
+    filename = safe_ticker_component(sym.display)
+    day = date.fromisoformat(trade_date or date.today().isoformat()).isoformat()
+    text = get_pattern_report(code, day, window)
+    if text.startswith("DATA_UNAVAILABLE"):
+        raise MarketDataUnavailable(text)
+    path = Path("reports") / "pattern" / day / f"{filename}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def run_market(date: str | None = None, fundamentals: bool = False) -> Path:
     """Collect market-wide facts, summarize them and write one Markdown report."""
     from market.fetch import (

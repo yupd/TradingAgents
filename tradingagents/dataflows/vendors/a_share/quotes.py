@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import io
+from dataclasses import dataclass
 
 import pandas as pd
 
 from . import http
-from .format import format_bars, format_patterns
-from .patterns import TREND_LOOKBACK, detect_patterns
+from .format import format_bars, format_pattern_report, format_patterns
+from .patterns import PatternHit, TREND_LOOKBACK, detect_patterns, summarize_patterns
 from .types import AStockSymbol, DailyBar, Snapshot
 
 _OHLCV = ("date", "open", "high", "low", "close", "volume")
@@ -211,8 +212,19 @@ def get_indicators(symbol: str, indicator: str, curr_date: str, look_back_days: 
             f"Source: {bars[-1].source} | As of: {bars[-1].date}")
 
 
-def get_kline_patterns(symbol: str, curr_date: str, look_back_days: int = 60) -> str:
-    """Deterministic candlestick patterns over the window ending at curr_date."""
+@dataclass(frozen=True)
+class _PatternScan:
+    symbol: AStockSymbol
+    hits: tuple[PatternHit, ...]
+    source: str
+    as_of: str
+    window: int
+    skipped: tuple[str, ...]
+
+
+def _scan_kline_patterns(symbol: str, curr_date: str,
+                         look_back_days: int = 60) -> _PatternScan | str:
+    """Scan the window once; return a DATA_UNAVAILABLE string instead of hits."""
     from .symbols import parse_ashare
 
     sym = parse_ashare(symbol)
@@ -234,8 +246,27 @@ def get_kline_patterns(symbol: str, curr_date: str, look_back_days: int = 60) ->
     else:
         scan = detect_patterns(bars)
         hits = scan.hits
-    return format_patterns(sym, hits, bars[-1].source, bars[-1].date,
-                           min(requested, len(bars)), scan.skipped)
+    return _PatternScan(sym, hits, bars[-1].source, bars[-1].date,
+                        min(requested, len(bars)), scan.skipped)
+
+
+def get_kline_patterns(symbol: str, curr_date: str, look_back_days: int = 60) -> str:
+    """Deterministic candlestick patterns over the window ending at curr_date."""
+    scan = _scan_kline_patterns(symbol, curr_date, look_back_days)
+    if isinstance(scan, str):
+        return scan
+    return format_patterns(scan.symbol, scan.hits, scan.source, scan.as_of,
+                           scan.window, scan.skipped)
+
+
+def get_pattern_report(symbol: str, curr_date: str, look_back_days: int = 60) -> str:
+    """Pattern detail plus the deterministic direction tally for one CLI report."""
+    scan = _scan_kline_patterns(symbol, curr_date, look_back_days)
+    if isinstance(scan, str):
+        return scan
+    return format_pattern_report(
+        scan.symbol, scan.hits, summarize_patterns(scan.hits), scan.source,
+        scan.as_of, scan.window, scan.skipped)
 
 
 def get_verified_market_snapshot(symbol: str, curr_date: str, look_back_days: int = 30) -> str:

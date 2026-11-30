@@ -202,3 +202,112 @@ def test_star_detail_lists_three_dates():
                   if h.rule == "MORNING_STAR")
     for date in ("2026-11-18", "2026-11-19", "2026-11-20"):
         assert date in detail
+
+
+def _hit(rule, date="2026-11-20"):
+    from tradingagents.dataflows.vendors.a_share.patterns import (
+        PATTERN_DIRECTIONS, PATTERN_NAMES, PatternHit)
+
+    return PatternHit(date=date, pattern=PATTERN_NAMES[rule], rule=rule,
+                      direction=PATTERN_DIRECTIONS[rule], bars=(), detail="")
+
+
+def test_bias_counts_directions_and_neutral_separately():
+    from tradingagents.dataflows.vendors.a_share.patterns import summarize_patterns
+
+    bias = summarize_patterns([
+        _hit("HAMMER"), _hit("BULLISH_ENGULFING"),
+        _hit("SHOOTING_STAR"), _hit("DOJI")])
+
+    assert (bias.bullish, bias.bearish, bias.neutral) == (2, 1, 1)
+    assert bias.net == 1
+    assert bias.by_rule == (
+        ("DOJI", 1), ("HAMMER", 1), ("SHOOTING_STAR", 1),
+        ("BULLISH_ENGULFING", 1))
+
+
+def test_bias_counts_each_rule_on_the_same_bar():
+    from tradingagents.dataflows.vendors.a_share.patterns import summarize_patterns
+
+    bias = summarize_patterns([
+        _hit("HAMMER", "2026-11-20"), _hit("DOJI", "2026-11-20")])
+
+    assert (bias.bullish, bias.bearish, bias.neutral) == (1, 0, 1)
+    assert bias.by_rule == (("DOJI", 1), ("HAMMER", 1))
+
+
+def test_bias_verdict_thresholds():
+    from tradingagents.dataflows.vendors.a_share.patterns import summarize_patterns
+
+    def verdict(*rules):
+        return summarize_patterns([_hit(rule) for rule in rules]).verdict
+
+    assert verdict("HAMMER", "BULLISH_ENGULFING", "MORNING_STAR",
+                   "SHOOTING_STAR") == "偏多"
+    assert verdict("SHOOTING_STAR", "BEARISH_ENGULFING") == "偏空"
+    assert verdict("HAMMER", "SHOOTING_STAR") == "多空均衡"
+    assert verdict("HAMMER") == "多空均衡"
+    assert verdict() == "无法给出倾向"
+
+
+def test_bias_is_repeatable():
+    from tradingagents.dataflows.vendors.a_share.patterns import summarize_patterns
+
+    hits = [_hit("HAMMER"), _hit("DOJI"), _hit("SHOOTING_STAR")]
+    assert summarize_patterns(hits) == summarize_patterns(hits)
+
+
+def _report(hits, skipped=()):
+    from tradingagents.dataflows.vendors.a_share.format import format_pattern_report
+    from tradingagents.dataflows.vendors.a_share.patterns import summarize_patterns
+    from tradingagents.dataflows.vendors.a_share.symbols import parse_ashare
+
+    return format_pattern_report(
+        parse_ashare("600519"), tuple(hits), summarize_patterns(hits),
+        "mootdx", "2026-11-21", 60, skipped)
+
+
+def test_format_pattern_report_orders_detail_then_summary_then_footer():
+    text = _report([_hit("HAMMER")])
+
+    assert text.index("| 日期 | 形态 |") < text.index("## 形态倾向")
+    assert text.index("## 形态倾向") < text.index("Source: mootdx")
+    assert "- 仅描述已识别形态，不构成价格预测。" in text
+    assert "Source: mootdx | As of: 2026-11-21 | 窗口：60 根" in text
+
+
+def test_format_pattern_report_lists_rule_breakdown_in_rule_order():
+    text = _report([
+        _hit("DOJI"), _hit("HAMMER"), _hit("BULLISH_ENGULFING")])
+
+    assert "- 看涨 2（锤子线×1、看涨吞没×1）" in text
+    assert "- 看跌 0" in text
+    assert "- 中性 1（十字星×1）" in text
+    assert text.index("锤子线×1") < text.index("看涨吞没×1")
+
+
+def test_format_pattern_report_no_hits_has_no_direction():
+    text = _report([])
+
+    assert "未检测到匹配形态" in text
+    assert "未检测到形态，无法给出倾向" in text
+    assert "偏多" not in text
+    assert "偏空" not in text
+    assert "多空均衡" not in text
+
+
+def test_format_pattern_report_zero_net_says_balanced():
+    text = _report([_hit("HAMMER"), _hit("SHOOTING_STAR")])
+
+    assert "多空均衡" in text
+    assert "无法给出倾向" not in text
+
+
+def test_format_pattern_report_rule_counts_sum_to_direction_total():
+    from tradingagents.dataflows.vendors.a_share.patterns import summarize_patterns
+
+    hits = [_hit("DOJI"), _hit("HAMMER"), _hit("SHOOTING_STAR"),
+            _hit("BULLISH_ENGULFING"), _hit("MORNING_STAR")]
+    bias = summarize_patterns(hits)
+    assert sum(count for _, count in bias.by_rule) == (
+        bias.bullish + bias.bearish + bias.neutral)

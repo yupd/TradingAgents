@@ -8,7 +8,15 @@ from rich.markup import escape
 from cli.display import console
 from cli.models import AnalystType, AssetType
 from cli.prompts import filter_analysts_for_asset_type, parse_analysts
-from cli.run import MarketDataUnavailable, run_analysis, run_brief, run_deep, run_market, run_screen
+from cli.run import (
+    MarketDataUnavailable,
+    run_analysis,
+    run_brief,
+    run_deep,
+    run_market,
+    run_pattern,
+    run_screen,
+)
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.llm_clients.openai_client import SIGNED_IN_PROVIDERS
 
@@ -116,6 +124,24 @@ def brief(
     """Write the daily A-share brief for the watchlist."""
     path = run_brief(trade_date=date, watchlist=watchlist)
     console.print(f"[green]Brief written:[/green] {path}")
+
+
+@app.command()
+def pattern(
+    code: str = typer.Argument(..., help="A-share code, e.g. 600519 or 600519.SH"),
+    date: str = typer.Option(None, "--date", help="Trade date, YYYY-MM-DD; defaults to today"),
+    window: int = typer.Option(60, "--window", help="Trading days to scan"),
+):
+    """Write the K-line pattern trend report for one A-share."""
+    try:
+        path = run_pattern(code, trade_date=date, window=window)
+    except MarketDataUnavailable as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(code=1) from None
+    except ValueError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(code=2) from None
+    console.print(f"[green]Pattern report written:[/green] {path}")
 
 
 @app.command()

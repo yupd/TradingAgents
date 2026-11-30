@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from .patterns import PATTERN_NAMES, PatternHit
+from .patterns import (
+    BIAS_THRESHOLD, PATTERN_DIRECTIONS, PATTERN_NAMES, PatternBias, PatternHit)
 from .types import AStockSymbol, DailyBar, Snapshot
 
 
@@ -32,6 +33,38 @@ def format_patterns(symbol: AStockSymbol, hits: tuple[PatternHit, ...],
     else:
         body = f"未检测到匹配形态（窗口 {window} 根）"
     text = (f"# {symbol.display} K线形态\n\n{body}\n\n"
+            f"Source: {source} | As of: {as_of} | 窗口：{window} 根")
+    if skipped:
+        names = "、".join(PATTERN_NAMES[rule] for rule in skipped)
+        text += f"\n历史不足，已跳过：{names}"
+    return text
+
+
+def _rule_breakdown(bias: PatternBias, direction: str) -> str:
+    names = [f"{PATTERN_NAMES[rule]}×{count}" for rule, count in bias.by_rule
+             if PATTERN_DIRECTIONS[rule] == direction]
+    return f"（{'、'.join(names)}）" if names else ""
+
+
+def format_pattern_report(symbol: AStockSymbol, hits: tuple[PatternHit, ...],
+                          bias: PatternBias, source: str, as_of: str,
+                          window: int, skipped: tuple[str, ...] = ()) -> str:
+    if hits:
+        rows = [[hit.date, hit.pattern, hit.direction, hit.rule, hit.detail]
+                for hit in hits]
+        body = _table(rows, ["日期", "形态", "方向", "规则", "依据"])
+    else:
+        body = f"未检测到匹配形态（窗口 {window} 根）"
+    conclusion = bias.verdict if hits else "未检测到形态，无法给出倾向"
+    summary = "\n".join([
+        "## 形态倾向",
+        f"- 看涨 {bias.bullish}{_rule_breakdown(bias, '看涨')}",
+        f"- 看跌 {bias.bearish}{_rule_breakdown(bias, '看跌')}",
+        f"- 中性 {bias.neutral}{_rule_breakdown(bias, '中性')}",
+        f"- 净看涨：{bias.net:+d}；阈值 ±{BIAS_THRESHOLD} → {conclusion}",
+        "- 仅描述已识别形态，不构成价格预测。",
+    ])
+    text = (f"# {symbol.display} K线形态\n\n{body}\n\n{summary}\n\n"
             f"Source: {source} | As of: {as_of} | 窗口：{window} 根")
     if skipped:
         names = "、".join(PATTERN_NAMES[rule] for rule in skipped)

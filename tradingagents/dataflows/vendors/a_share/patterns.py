@@ -14,6 +14,8 @@ LONG_BODY_RATIO = 0.6
 SMALL_BODY_RATIO = 0.3
 TREND_LOOKBACK = 5
 TREND_THRESHOLD = 0.01
+# Two net signals in one direction before the window is called biased.
+BIAS_THRESHOLD = 2
 
 RULE_ORDER = (
     "DOJI",
@@ -69,6 +71,48 @@ class PatternScan:
 
     hits: tuple[PatternHit, ...]
     skipped: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PatternBias:
+    """Direction tally for the hits in one window; counters count rule hits."""
+
+    bullish: int
+    bearish: int
+    neutral: int
+    net: int
+    verdict: str
+    by_rule: tuple[tuple[str, int], ...]
+
+
+def summarize_patterns(hits) -> PatternBias:
+    """Count each hit once by rule; neutral patterns stay out of the net."""
+    counts = {rule: 0 for rule in RULE_ORDER}
+    for hit in hits:
+        counts[hit.rule] = counts.get(hit.rule, 0) + 1
+    bullish = sum(counts[rule] for rule in RULE_ORDER
+                  if PATTERN_DIRECTIONS[rule] == "看涨")
+    bearish = sum(counts[rule] for rule in RULE_ORDER
+                  if PATTERN_DIRECTIONS[rule] == "看跌")
+    neutral = sum(counts[rule] for rule in RULE_ORDER
+                  if PATTERN_DIRECTIONS[rule] == "中性")
+    net = bullish - bearish
+    if not (bullish or bearish or neutral):
+        verdict = "无法给出倾向"
+    elif net >= BIAS_THRESHOLD:
+        verdict = "偏多"
+    elif net <= -BIAS_THRESHOLD:
+        verdict = "偏空"
+    else:
+        verdict = "多空均衡"
+    return PatternBias(
+        bullish=bullish,
+        bearish=bearish,
+        neutral=neutral,
+        net=net,
+        verdict=verdict,
+        by_rule=tuple((rule, counts[rule]) for rule in RULE_ORDER if counts[rule]),
+    )
 
 
 def _ohlc(bar: DailyBar) -> str:
