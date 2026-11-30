@@ -42,7 +42,8 @@ def _to_bars(frame: pd.DataFrame, source: str, start: str, end: str) -> list[Dai
 def _mootdx_bars(sym: AStockSymbol, start: str, end: str) -> pd.DataFrame:
     from mootdx.quotes import Quotes
 
-    client = Quotes.factory(market="std", multithread=True, heartbeat=True)
+    # 心跳线程非 daemon 且从不关闭，会让进程在收尾时卡住；短连接不需要它。
+    client = Quotes.factory(market="std", multithread=True, heartbeat=False)
     frame = client.bars(symbol=sym.code, frequency=9, offset=800)
     if frame is None:
         raise RuntimeError("mootdx returned nothing")

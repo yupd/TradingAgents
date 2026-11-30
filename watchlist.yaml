@@ -1,8 +1,20 @@
 # Daily brief watchlist. Codes stay strings; quote them if your editor rewrites them.
 stocks:
-  - code: "600519"
-    notes: 白酒龙头
-  - code: "000001"
-    notes: 银行
-  - code: "300750"
-    notes: 动力电池
+  - code: "600176"
+    notes: 中国巨石 玻纤龙头
+  - code: "600989"
+    notes: 宝丰能源 煤制烯烃
+  - code: "601869"
+    notes: 长飞光纤 光纤光缆
+  - code: "688072"
+    notes: 拓荆科技 半导体薄膜设备
+  - code: "688498"
+    notes: 源杰科技 光芯片
+  - code: "688172"
+    notes: 燕东微 半导体IDM
+  - code: "688200"
+    notes: 华峰测控 测试机
+  - code: "688313"
+    notes: 仕佳光子 光芯片/光器件
+  - code: "688825"
+    notes: 长鑫科技 DRAM
