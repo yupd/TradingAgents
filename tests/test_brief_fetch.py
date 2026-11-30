@@ -35,6 +35,15 @@ def test_sentinel_marks_the_field_missing(monkeypatch):
     monkeypatch.setattr(fetch, "get_daily_bars", lambda *a: [])
     monkeypatch.setattr(fetch, "get_news", lambda *a: "DATA_UNAVAILABLE: no news")
     monkeypatch.setattr(fetch, "get_fund_flow", lambda *a: "DATA_UNAVAILABLE: no flow")
-    monkeypatch.setattr(fetch, "get_lockup_expiry", lambda *a: "NO_DATA_AVAILABLE: none")
+    monkeypatch.setattr(fetch, "get_lockup_expiry", lambda *a: "DATA_UNAVAILABLE: none")
     facts = fetch.collect_facts(WatchItem(code="600519"), "2026-11-25")
     assert {"news", "fund_flow", "lockup"} <= set(facts.missing)
+
+
+def test_no_upcoming_lockup_is_not_missing(monkeypatch):
+    monkeypatch.setattr(fetch, "get_daily_bars", lambda *a: [])
+    monkeypatch.setattr(fetch, "get_news", lambda *a: "")
+    monkeypatch.setattr(fetch, "get_fund_flow", lambda *a: "")
+    monkeypatch.setattr(fetch, "get_lockup_expiry", lambda *a: "NO_DATA_AVAILABLE: none")
+    facts = fetch.collect_facts(WatchItem(code="600519"), "2026-11-25")
+    assert "lockup" not in facts.missing

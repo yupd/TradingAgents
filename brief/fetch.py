@@ -83,7 +83,8 @@ def collect_facts(item: WatchItem, trade_date: str) -> StockFacts:
         facts.missing.append("fund_flow")
     try:
         facts.lockup = get_lockup_expiry(item.code, trade_date)
-        if _is_sentinel(facts.lockup):
+        # NO_DATA_AVAILABLE 表示“未来 90 天无解禁”，是有结论的结果，不算数据缺失。
+        if not facts.lockup or facts.lockup.startswith("DATA_UNAVAILABLE"):
             facts.missing.append("lockup")
     except Exception:
         facts.missing.append("lockup")

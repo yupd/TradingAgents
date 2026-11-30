@@ -25,6 +25,17 @@ def test_summary_has_lean_and_keeps_facts():
     assert "放量" in llm.seen[-1]
 
 
+def test_empty_bullet_lines_are_dropped():
+    class TrailingBullet:
+        def invoke(self, messages):
+            class M:
+                content = "1. 主力净流入。\n-\n倾向：偏多"
+            return M()
+
+    entry = summarize(StockFacts(code="600519", name="贵州茅台"), [], TrailingBullet())
+    assert "-" not in entry.summary.splitlines()
+
+
 def test_one_stock_failure_does_not_raise():
     from brief.summarize import safe_summarize
 

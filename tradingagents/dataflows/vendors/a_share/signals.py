@@ -202,9 +202,10 @@ def _fetch_lockups(sym: AStockSymbol) -> list[dict]:
                 "sortColumns": "FREE_DATE", "sortTypes": "1"},
     )
     items = (response.json().get("result") or {}).get("data") or []
-    return [{"announced": str(item.get("NOTICE_DATE") or "")[:10],
+    # 接口无 NOTICE_DATE，用记录更新时间 EUTIME 作为信息可得日（防历史回测前视）。
+    return [{"announced": str(item.get("EUTIME") or "")[:10],
              "expiry": str(item.get("FREE_DATE") or "")[:10],
-             "ratio": float(item.get("LIFT_MARKET_CAP_RATIO") or 0)} for item in items]
+             "ratio": float(item.get("TOTALSHARES_RATIO") or 0)} for item in items]
 
 
 def get_lockup_expiry(ticker: str, curr_date: str, forward_days: int = 90) -> str:
@@ -220,10 +221,11 @@ def get_lockup_expiry(ticker: str, curr_date: str, forward_days: int = 90) -> st
             if row["announced"] and row["announced"] <= curr_date
             and curr_date <= row["expiry"] <= horizon]
     if not kept:
-        return f"NO_DATA_AVAILABLE: no lockup expiry for {sym.display} in the next {forward_days} days"
+        return (f"NO_DATA_AVAILABLE: no lockup expiry for {sym.display} in the next {forward_days} days"
+                f"（未来 {forward_days} 天无解禁，属正常结论，不是数据缺失）")
     lines = [f"# {sym.display} 解禁日历（未来 {forward_days} 天）", "",
-             "| 解禁日 | 占总市值 |", "|---|---|"]
-    lines += [f"| {row['expiry']} | {row['ratio']:.2f}% |" for row in kept]
+             "| 解禁日 | 占总股本 |", "|---|---|"]
+    lines += [f"| {row['expiry']} | {row['ratio'] * 100:.2f}% |" for row in kept]
     lines.append(f"\nSource: eastmoney | As of: {curr_date}")
     return "\n".join(lines)
 

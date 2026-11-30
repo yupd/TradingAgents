@@ -22,6 +22,7 @@ class BriefEntry:
 
 _LEAN_RE = re.compile(r"(?:倾向|结论)\s*[:：]\s*(偏多|中性|偏空)")
 _SOURCE_RE = re.compile(r"Source: ([^|\n]+) \| As of: ([^\n]+)")
+_EMPTY_BULLET_RE = re.compile(r"^\s*[-*+•]\s*$")
 
 
 def _source_line(label: str, text: str) -> str | None:
@@ -75,6 +76,8 @@ def summarize(facts: StockFacts, flags: list[Flag], llm) -> BriefEntry:
     match = _LEAN_RE.search(text)
     lean = match.group(1) if match else "中性"
     summary = text.replace(match.group(0), "").strip() if match else text + "\n（摘要解析失败，倾向按中性处理）"
+    # 模型偶尔在末尾留下空项目符号，渲染出来就是孤立的 "-"。
+    summary = "\n".join(line for line in summary.splitlines() if not _EMPTY_BULLET_RE.match(line)).strip()
     return BriefEntry(code=facts.code, name=facts.name, summary=summary, lean=lean,
                       flags=list(flags), sources=_sources(facts), missing=list(facts.missing))
 
