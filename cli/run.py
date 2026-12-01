@@ -1,9 +1,12 @@
 """Running one analysis from the CLI: build the graph, stream it into the live view, save the report."""
 
+import json
 import os
+import re
 import sys
 import time
 import webbrowser
+from dataclasses import asdict
 from functools import wraps
 from pathlib import Path
 
@@ -35,6 +38,10 @@ from tradingagents.graph.trading_graph import TradingAgentsGraph
 
 class MarketDataUnavailable(RuntimeError):
     """Every market source came back empty, so there is nothing to report."""
+
+
+class FundDataUnavailable(RuntimeError):
+    """Every fund source came back empty, so there is nothing to report."""
 
 
 def _run_directory(config: dict, ticker: str, trade_date: str) -> Path:
@@ -512,6 +519,33 @@ def run_pattern(code: str, trade_date: str | None = None,
     path = Path("reports") / "pattern" / day / f"{filename}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+    return path
+
+
+def run_fund(code: str, output: str | None = None, as_json: bool = False) -> Path:
+    """Write one fund's deterministic analysis report."""
+    from fund.fetch import fetch_fund
+    from fund.render import render_fund
+    from fund.rules import compute_metrics
+
+    if not re.fullmatch(r"\d{6}", code or ""):
+        raise ValueError("基金代码必须是 6 位数字")
+    facts = fetch_fund(code)
+    if facts.basic is None and not facts.nav:
+        raise FundDataUnavailable("没有可用的基金数据，未生成报告")
+    metrics = compute_metrics(facts.nav, facts.holdings, facts.risk)
+    path = Path(output) if output else Path("reports") / "fund" / f"{code}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_fund(facts, metrics), encoding="utf-8")
+    if as_json:
+        path.with_suffix(".json").write_text(
+            json.dumps(
+                {"facts": asdict(facts), "metrics": asdict(metrics)},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
     return path
 
 
