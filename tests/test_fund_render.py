@@ -75,6 +75,7 @@ def test_conclusion_contains_key_metrics():
 
     assert "测试基金" in text
     assert "1.10" in text
+    assert "1.1000" in text
     assert "-62.10%" in text
     assert "高波动" in text
     assert "22.70%" in text
@@ -89,6 +90,15 @@ def test_fixed_fee_renders_yuan_not_percent():
 
     assert "1000 元" in text
     assert "1000.00%" not in text
+
+
+@pytest.mark.unit
+def test_performance_max_drawdown_renders_negative():
+    text = render_fund(_facts(), _metrics())
+    section = text.split("## 业绩")[1].split("## 风险")[0]
+
+    assert "-62.10%" in section
+    assert "+62.10%" not in section
 
 
 @pytest.mark.unit

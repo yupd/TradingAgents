@@ -37,7 +37,7 @@ def _conclusion(facts: FundFacts, metrics: FundMetrics) -> str:
     return "\n".join(
         [
             f"基金：{name}（{facts.code}）",
-            f"最新净值：{_num(metrics.latest_nav)}（{metrics.latest_date or _NA}）",
+            f"最新净值：{_num(metrics.latest_nav, '{:.4f}')}（{metrics.latest_date or _NA}）",
             f"今年以来：{_pct(metrics.ret_ytd)}｜成立以来：{_pct(metrics.ret_since)}",
             f"最大回撤：{_pct(metrics.max_drawdown)}｜当前回撤：{_pct(metrics.current_drawdown)}",
             f"近1年波动：{_rate(metrics.vol_1y)}｜近1年夏普：{_num(metrics.sharpe_1y)}"
@@ -72,7 +72,7 @@ def _performance(facts: FundFacts) -> str:
             row.category or _NA,
             row.period or _NA,
             _pct(row.return_pct),
-            _pct(row.max_drawdown),
+            _pct(-abs(row.max_drawdown)) if row.max_drawdown is not None else _NA,
             row.rank or _NA,
         )
         for row in facts.performance
@@ -82,9 +82,9 @@ def _performance(facts: FundFacts) -> str:
 
 def _risk(metrics: FundMetrics) -> str:
     rows = [
-        ("最新净值", _num(metrics.latest_nav)),
-        ("MA20", _num(metrics.ma20)),
-        ("MA60", _num(metrics.ma60)),
+        ("最新净值", _num(metrics.latest_nav, "{:.4f}")),
+        ("MA20", _num(metrics.ma20, "{:.4f}")),
+        ("MA60", _num(metrics.ma60, "{:.4f}")),
         ("MA20 偏离", _pct(metrics.ma20_gap)),
         ("MA60 偏离", _pct(metrics.ma60_gap)),
         ("最大回撤", _pct(metrics.max_drawdown)),
