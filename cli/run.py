@@ -526,7 +526,10 @@ def run_fund(code: str, output: str | None = None, as_json: bool = False) -> Pat
     """Write one fund's deterministic analysis report."""
     from fund.fetch import fetch_fund
     from fund.render import render_fund
-    from fund.rules import compute_metrics
+    from fund.rules import compute_metrics, derive_fund
+    from fund.summarize import FAILED, FundInterpretation, safe_summarize
+    from tradingagents.default_config import DEFAULT_CONFIG
+    from tradingagents.llm_clients import create_tier_client
 
     if not re.fullmatch(r"\d{6}", code or ""):
         raise ValueError("基金代码必须是 6 位数字")
@@ -537,12 +540,26 @@ def run_fund(code: str, output: str | None = None, as_json: bool = False) -> Pat
     if facts.basic is None and not facts.nav:
         raise FundDataUnavailable("没有可用的基金数据，未生成报告")
     metrics = compute_metrics(facts.nav, facts.holdings, facts.risk)
+    derived = derive_fund(facts)
+    try:
+        llm = create_tier_client(dict(DEFAULT_CONFIG), "quick").get_llm()
+        interpretation = safe_summarize(facts, metrics, derived, llm)
+    except Exception:
+        interpretation = FundInterpretation(FAILED, FAILED)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_fund(facts, metrics), encoding="utf-8")
+    path.write_text(
+        render_fund(facts, metrics, derived=derived, interpretation=interpretation),
+        encoding="utf-8",
+    )
     if as_json:
         path.with_suffix(".json").write_text(
             json.dumps(
-                {"facts": asdict(facts), "metrics": asdict(metrics)},
+                {
+                    "facts": asdict(facts),
+                    "metrics": asdict(metrics),
+                    "derived": asdict(derived),
+                    "interpretation": asdict(interpretation),
+                },
                 ensure_ascii=False,
                 indent=2,
             ),

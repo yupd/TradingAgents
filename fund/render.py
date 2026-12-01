@@ -8,7 +8,7 @@ from fund.rules import FundMetrics
 _NA = "不可用"
 _UNAVAILABLE = "数据不可用"
 
-_HEADINGS = ("结论", "基本画像", "业绩", "风险", "持仓", "费用与交易", "数据缺口")
+_FAILED = "解读生成失败"
 
 
 def _num(value: float | None, pattern: str = "{:.2f}") -> str:
@@ -110,6 +110,74 @@ def _holdings(facts: FundFacts, metrics: FundMetrics) -> str:
     )
 
 
+def _holdings_change(change) -> str:
+    if not change.available:
+        return change.reason or "无法对比"
+    lines = [
+        f"报告期：{change.previous_quarter or _NA} -> {change.current_quarter or _NA}"
+    ]
+    groups = (
+        ("新进", change.new),
+        ("退出", change.exited),
+        ("加仓", change.increased),
+        ("减仓", change.decreased),
+    )
+    for title, rows in groups:
+        if not rows:
+            continue
+        lines += ["", f"### {title}"]
+        for row in rows:
+            if title == "新进":
+                lines.append(f"- {row.name}（{row.code}）：{_rate(row.weight)}")
+            elif title == "退出":
+                lines.append(
+                    f"- {row.name}（{row.code}）：上季 {_rate(row.previous_weight)}"
+                )
+            else:
+                lines.append(
+                    f"- {row.name}（{row.code}）：{_rate(row.previous_weight)}"
+                    f" -> {_rate(row.weight)}（{row.delta:+.2f}pct）"
+                )
+    return "\n".join(lines)
+
+
+def _industry_and_assets(facts: FundFacts, derived) -> str:
+    lines = ["### 行业配置"]
+    if facts.industry_allocation:
+        rows = [
+            (row.industry, _rate(row.weight))
+            for row in facts.industry_allocation
+        ]
+        lines += ["", _table(("行业", "占净值"), rows)]
+        concentration = derived.industry_concentration
+        if concentration.industry is not None:
+            lines += [
+                "",
+                f"最大行业：{concentration.industry} {_rate(concentration.weight)}"
+                f"（{concentration.label}）",
+            ]
+    else:
+        lines += ["", _UNAVAILABLE]
+
+    lines += ["", "### 资产配置"]
+    asset = facts.asset_allocation
+    if asset is None:
+        lines += ["", _UNAVAILABLE]
+    else:
+        lines += [
+            "",
+            _table(
+                ("资产", "仓位"),
+                [
+                    ("股票", _rate(asset.stock)),
+                    ("现金", _rate(asset.cash)),
+                    ("其他", _rate(asset.other)),
+                ],
+            ),
+        ]
+    return "\n".join(lines)
+
+
 def _fee_value(tier) -> str:
     if tier.fixed is not None:
         return f"{tier.fixed:.0f} 元"
@@ -147,24 +215,68 @@ def _fees(facts: FundFacts) -> str:
     return "\n".join(lines)
 
 
+def _profit_probability(facts: FundFacts) -> str:
+    if not facts.profit_probability:
+        return _UNAVAILABLE
+    rows = [
+        (row.holding_period, _rate(row.probability), _pct(row.average_return))
+        for row in facts.profit_probability
+    ]
+    return _table(("持有期限", "盈利概率", "平均收益"), rows)
+
+
 def _gaps(facts: FundFacts) -> str:
     if not facts.gaps:
         return "无"
     return "\n".join(f"- {gap}" for gap in facts.gaps)
 
 
-def render_fund(facts: FundFacts, metrics: FundMetrics) -> str:
-    """The seven-section Markdown report; pure and I/O-free."""
-    sections = {
-        "结论": _conclusion(facts, metrics),
-        "基本画像": _basic(facts),
-        "业绩": _performance(facts),
-        "风险": _risk(metrics),
-        "持仓": _holdings(facts, metrics),
-        "费用与交易": _fees(facts),
-        "数据缺口": _gaps(facts),
-    }
-    lines = [f"# 基金分析 {facts.code}", f"数据截止：{facts.as_of or _NA}"]
-    for heading in _HEADINGS:
-        lines += ["", f"## {heading}", "", sections[heading]]
+def _interpretation(interpretation) -> str:
+    return "\n".join(
+        [
+            "### 产品解读",
+            "",
+            interpretation.product or _FAILED,
+            "",
+            "### 持有期与成本",
+            "",
+            interpretation.holding or _FAILED,
+        ]
+    )
+
+
+def render_fund(
+    facts: FundFacts,
+    metrics: FundMetrics,
+    derived=None,
+    interpretation=None,
+) -> str:
+    """The fund report; pure and I/O-free."""
+    sections = [("结论", _conclusion(facts, metrics))]
+    if interpretation is not None:
+        sections.append(("解读", _interpretation(interpretation)))
+    sections += [
+        ("基本画像", _basic(facts)),
+        ("业绩", _performance(facts)),
+        ("风险", _risk(metrics)),
+        ("持仓", _holdings(facts, metrics)),
+    ]
+    if derived is not None:
+        sections.append(("季度调仓", _holdings_change(derived.holdings_change)))
+        sections.append(("行业与资产配置", _industry_and_assets(facts, derived)))
+    sections += [
+        ("费用与交易", _fees(facts)),
+        ("持有期盈利概率", _profit_probability(facts)),
+        ("数据缺口", _gaps(facts)),
+    ]
+    sources = "、".join(facts.sources) if facts.sources else _NA
+    lines = [
+        f"# 基金分析 {facts.code}",
+        f"数据截止：{facts.as_of or _NA}",
+        f"数据来源：{sources}",
+        "持仓、行业配置与资产配置来自季报披露，存在滞后。",
+    ]
+    for heading, body in sections:
+        lines += ["", f"## {heading}", "", body]
+    lines += ["", "本报告仅用于研究，不构成投资建议。"]
     return "\n".join(lines).rstrip() + "\n"
