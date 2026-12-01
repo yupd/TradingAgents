@@ -40,13 +40,25 @@ def test_run_fund_rejects_bad_code():
 
 
 @pytest.mark.unit
-def test_run_fund_raises_when_no_data(monkeypatch):
+def test_run_fund_raises_when_no_data(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
         "fund.fetch.fetch_fund", lambda code, year=None: FundFacts(code=code)
     )
 
     with pytest.raises(FundDataUnavailable):
         run_fund("005698")
+    assert not (tmp_path / "reports" / "fund").exists()
+
+
+@pytest.mark.unit
+def test_run_fund_rejects_json_markdown_path(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("fund.fetch.fetch_fund", lambda code, year=None: _facts())
+    monkeypatch.setattr("fund.render.render_fund", lambda *args, **kwargs: "# 报告\n")
+
+    with pytest.raises(ValueError):
+        run_fund("005698", output="report.json", as_json=True)
 
 
 @pytest.mark.unit

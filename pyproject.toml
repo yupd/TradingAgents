@@ -58,7 +58,7 @@ tradingagents-web = "web.launch:main"
 version = {attr = "tradingagents.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["tradingagents*", "cli*", "web*"]
+include = ["tradingagents*", "cli*", "fund*", "market*", "web*"]
 
 [tool.setuptools.package-data]
 cli = ["static/*"]

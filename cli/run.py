@@ -530,11 +530,13 @@ def run_fund(code: str, output: str | None = None, as_json: bool = False) -> Pat
 
     if not re.fullmatch(r"\d{6}", code or ""):
         raise ValueError("基金代码必须是 6 位数字")
+    path = Path(output) if output else Path("reports") / "fund" / f"{code}.md"
+    if as_json and path.suffix.lower() == ".json":
+        raise ValueError("Markdown 输出不能以 .json 结尾，请换一个路径")
     facts = fetch_fund(code)
     if facts.basic is None and not facts.nav:
         raise FundDataUnavailable("没有可用的基金数据，未生成报告")
     metrics = compute_metrics(facts.nav, facts.holdings, facts.risk)
-    path = Path(output) if output else Path("reports") / "fund" / f"{code}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_fund(facts, metrics), encoding="utf-8")
     if as_json:

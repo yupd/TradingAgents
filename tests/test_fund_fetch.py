@@ -230,6 +230,20 @@ def test_empty_holdings_records_gap(monkeypatch):
 
 
 @pytest.mark.unit
+def test_pandas_na_text_becomes_none(monkeypatch):
+    install(monkeypatch)
+    import akshare as ak
+
+    frame = _basic_frame()
+    frame.loc[frame["item"] == "基金经理", "value"] = "<NA>"
+    monkeypatch.setattr(ak, "fund_individual_basic_info_xq", lambda symbol: frame)
+
+    facts = fetch_fund("005698", year=2026)
+
+    assert facts.basic.manager is None
+
+
+@pytest.mark.unit
 def test_fixed_fee_is_not_a_percentage(monkeypatch):
     install(
         monkeypatch,

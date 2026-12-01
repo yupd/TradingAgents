@@ -106,7 +106,9 @@ def _text(value) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
-    return None if not text or text.lower() == "nan" else text
+    if not text or text.lower() in {"nan", "none", "<na>", "nat"}:
+        return None
+    return text
 
 
 def _fetch_basic(code: str) -> FundBasic:
