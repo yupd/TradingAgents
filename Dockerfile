@@ -18,7 +18,7 @@ RUN if [ -n "$APT_MIRROR" ]; then \
 
 WORKDIR /app
 COPY . .
-RUN pip install --no-cache-dir ".[web]"
+RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" ".[web,serve]"
 
 RUN useradd --create-home --uid 1000 appuser \
     && mkdir -p /home/appuser/.tradingagents \

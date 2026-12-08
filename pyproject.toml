@@ -49,6 +49,11 @@ web = [
     "streamlit>=1.45.0",
     "fpdf2>=2.8.6",
 ]
+# HTTP service used by the fund-manager web integration.
+serve = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+]
 
 [project.scripts]
 tradingagents = "cli.main:app"
@@ -58,7 +63,7 @@ tradingagents-web = "web.launch:main"
 version = {attr = "tradingagents.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["tradingagents*", "cli*", "fund*", "market*", "web*"]
+include = ["tradingagents*", "cli*", "fund*", "market*", "service*", "web*"]
 
 [tool.setuptools.package-data]
 cli = ["static/*"]

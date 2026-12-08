@@ -181,3 +181,38 @@ class ProgressTracker:
             if stage_id == self.current_stage:
                 return "active"
             return "pending"
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return a JSON-safe state view without report bodies or final state."""
+        with self._lock:
+            def status(stage_id: str) -> str:
+                if stage_id in self.completed_stages:
+                    return "done"
+                if stage_id == self.current_stage:
+                    return "active"
+                return "pending"
+
+            return {
+                "ticker": self.ticker,
+                "trade_date": self.trade_date,
+                "is_running": self.is_running,
+                "is_complete": self.is_complete,
+                "is_paused": self.is_paused,
+                "stop_requested": self.stop_requested,
+                "error": self.error,
+                "saved_path": self.saved_path,
+                "current_stage": self.current_stage,
+                "completed_stages": list(self.completed_stages),
+                "signal": self.signal,
+                "elapsed_seconds": round(self.elapsed, 3),
+                "stats": {
+                    "llm_calls": self.llm_calls,
+                    "tool_calls": self.tool_calls,
+                    "tokens_in": self.tokens_in,
+                    "tokens_out": self.tokens_out,
+                },
+                "stages": [
+                    {"id": stage["id"], "name": stage["name"], "status": status(stage["id"])}
+                    for stage in PIPELINE_STAGES
+                ],
+            }

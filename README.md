@@ -163,6 +163,46 @@ docker compose build
 - Web UI 无鉴权。设 `STREAMLIT_BIND_ADDRESS=0.0.0.0` 会把它开放给局域网/公网，公网部署需自行加反向代理与认证。
 - 健康检查走 `/_stcore/health`，`docker compose ps` 显示 `healthy` 即可用。
 
+## 研究服务（HTTP）
+
+供 fund-manager Web 调用的侧车服务，复用同一套 CLI/Web 运行逻辑。本地默认只监听 `127.0.0.1:8600`，无鉴权；容器内由 `TRADINGAGENTS_SERVICE_HOST=0.0.0.0` 监听容器网络，只应被同源反向代理访问。
+
+```bash
+.venv/bin/pip install -e ".[serve]"
+.venv/bin/python -m service.app
+curl http://127.0.0.1:8600/health
+```
+
+配置：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `TRADINGAGENTS_WATCHLIST` | `watchlist.yaml` | 股票自选文件，服务与 CLI 共用 |
+| `TRADINGAGENTS_SERVICE_HOST` | `127.0.0.1` | 服务监听地址；compose 设为 `0.0.0.0` |
+| `TRADINGAGENTS_SERVICE_PORT` | `8600` | 服务监听端口 |
+| `TRADINGAGENTS_RESULTS_DIR` | `~/.tradingagents/logs` | 深挖状态、日志与报告 |
+| `TRADINGAGENTS_CACHE_DIR` | `~/.tradingagents/cache` | 数据缓存与断点 |
+| `TRADINGAGENTS_*` | 见 `.env` | 模型网关、供应商与模型名 |
+
+接口：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/health` | 健康检查 |
+| `POST` | `/api/runs` | 提交运行，`{kind, params}`，202 |
+| `GET` | `/api/runs` | 当前会话运行列表 |
+| `GET` | `/api/runs/{id}` | 状态、阶段、统计，不含报告正文 |
+| `POST` | `/api/runs/{id}/stop` | 停止深挖，202；其他类型 409 |
+| `GET` | `/api/runs/{id}/report?format=md\|html&download=1` | 读取/下载报告 |
+| `GET` | `/api/reports?kind=` | 文件历史列表 |
+| `GET` | `/api/reports/{kind}/{key}?format=md\|html` | 历史报告 |
+| `GET` | `/api/incomplete` | 可续跑的深挖任务 |
+| `GET/PUT` | `/api/watchlist` | 读取/保存股票自选 |
+
+运行是串行的，一次只执行一个；状态保存在进程内，服务重启后未完成运行标记为中断，深挖可通过断点和未完成任务继续。报告、断点和自选都在 `TRADINGAGENTS_RESULTS_DIR` / `TRADINGAGENTS_CACHE_DIR` / `TRADINGAGENTS_WATCHLIST` 指向的文件或目录里，不写数据库。服务只支持 A 股代码。
+
+镜像构建与 API 一致，`Dockerfile` 已包含 `[web,serve]`；在 compose 中把 `command` 覆盖为 `python -m service.app` 即可复用同一镜像。默认不要把 8600 发布到宿主机。
+
 ## 自选股
 
 `watchlist.yaml`：
